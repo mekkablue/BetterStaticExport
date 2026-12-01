@@ -33,6 +33,8 @@ Details:
 
 After the names, the plug-in sets the RIBBI style bits to match the new name ID 2 (of the Windows English name if there is one): in `OS/2` `fsSelection` the italic (bit 0), bold (bit 5) and regular (bit 6) bits, and in `head` `macStyle` the bold (bit 0) and italic (bit 1) bits. `Regular` sets only the regular bit, `Italic` italic, `Bold` bold, `Bold Italic` both and not regular. All other bits (e.g., *Use Typo Metrics*) are kept. The fonts are saved if names or bits changed.
 
+For `.ttf` exports, the plug-in adds an empty `fvar` table (no axes, no instances) and an empty `DSIG` table (no signatures) if the font does not have them yet. Existing tables are kept, and other formats (`.otf`, `.woff`, `.woff2`) are not touched.
+
 Variable font exports are ignored. Use Better VF Export for those.
 
 ## Installation
