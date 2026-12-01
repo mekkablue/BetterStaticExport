@@ -17,6 +17,7 @@
 import objc
 import os
 from fontTools import ttLib
+from fontTools.ttLib import newTable
 from GlyphsApp import Glyphs, DOCUMENTEXPORTED, FILE_MENU, INSTANCETYPESINGLE
 from GlyphsApp.plugins import GeneralPlugin
 from AppKit import NSMenuItem, NSImage
@@ -183,8 +184,37 @@ def fixRIBBINames(font):
 	return changes, warnings
 
 
+def addEmptyFvarAndDSIG(font):
+	"""
+	Adds an empty fvar table (no axes, no instances) and an empty DSIG table (no signatures)
+	if the font does not have them yet. Returns a list of report lines for what was added.
+	"""
+	changes = []
+
+	if "fvar" not in font:
+		fvarTable = newTable("fvar")
+		fvarTable.axes = []
+		fvarTable.instances = []
+		font["fvar"] = fvarTable
+		changes.append("added empty fvar table")
+
+	if "DSIG" not in font:
+		dsigTable = newTable("DSIG")
+		dsigTable.ulVersion = 1
+		dsigTable.usFlag = 0
+		dsigTable.usNumSigs = 0
+		dsigTable.signatureRecords = []
+		font["DSIG"] = dsigTable
+		changes.append("added empty DSIG table")
+
+	return changes
+
+
 def postProcessFont(fontPath):
-	"""Opens an exported font, fixes name IDs 1 and 2 and the style bits, saves it if anything changed, and reports in the Macro Window."""
+	"""
+	Opens an exported font, fixes name IDs 1 and 2 and the style bits, adds an empty fvar and DSIG to TTFs,
+	saves it if anything changed, and reports in the Macro Window.
+	"""
 	fileName = os.path.basename(fontPath)
 	font = ttLib.TTFont(fontPath)
 	if "name" not in font:
@@ -192,13 +222,15 @@ def postProcessFont(fontPath):
 		return
 
 	changes, warnings = fixRIBBINames(font)
+	if fontPath.lower().endswith(".ttf"):
+		changes.extend(addEmptyFvarAndDSIG(font))
 	if changes:
 		font.save(fontPath, reorderTables=False)
 		print("✅ Better Static Export: fixed %s" % fileName)
 		for change in changes:
 			print("\t↔️ %s" % change)
 	else:
-		print("☑️ Better Static Export: name IDs 1, 2 and style bits of %s are fine" % fileName)
+		print("☑️ Better Static Export: nothing to fix in %s" % fileName)
 	for warning in warnings:
 		print("\t⚠️ %s" % warning)
 	font.close()
