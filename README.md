@@ -31,7 +31,7 @@ Details:
 * Name IDs 16 and 17 are never touched.
 * A font is only saved if something actually changed, so exporting again is harmless.
 
-The plug-in also compares the `OS/2` `fsSelection` bits (italic, bold, regular) and the `head` `macStyle` bits (italic, bold) with the resulting name ID 2 and warns in the Macro Window if they disagree. It does not change them. A warning usually means the style linking of the instance in *Font Info > Exports* is not set up the way the style name suggests.
+After the names, the plug-in sets the RIBBI style bits to match the new name ID 2 (of the Windows English name if there is one): in `OS/2` `fsSelection` the italic (bit 0), bold (bit 5) and regular (bit 6) bits, and in `head` `macStyle` the bold (bit 0) and italic (bit 1) bits. `Regular` sets only the regular bit, `Italic` italic, `Bold` bold, `Bold Italic` both and not regular. All other bits (e.g., *Use Typo Metrics*) are kept. The fonts are saved if names or bits changed.
 
 Variable font exports are ignored. Use Better VF Export for those.
 
