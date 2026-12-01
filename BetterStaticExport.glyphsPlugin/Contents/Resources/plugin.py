@@ -102,41 +102,54 @@ def namesByPlatform(nameTable):
 	return platforms
 
 
-def styleBitWarnings(font, styleName, isBold, isItalic):
-	"""Compares OS/2.fsSelection and head.macStyle with the RIBBI style and returns a list of warnings."""
-	warnings = []
-	expectations = []
+def fixStyleBits(font, isBold, isItalic):
+	"""
+	Sets the RIBBI bits in OS/2.fsSelection (italic, bold, regular) and head.macStyle (bold, italic)
+	so they agree with the style. All other bits are kept. Returns a list of report lines for what changed.
+	"""
+	changes = []
+	isRegular = not isBold and not isItalic
+
 	if "OS/2" in font:
-		fsSelection = font["OS/2"].fsSelection
-		expectations += [
-			("OS/2 fsSelection italic", bool(fsSelection & fsSelectionItalic), isItalic),
-			("OS/2 fsSelection bold", bool(fsSelection & fsSelectionBold), isBold),
-			("OS/2 fsSelection regular", bool(fsSelection & fsSelectionRegular), not isBold and not isItalic),
-		]
+		os2Table = font["OS/2"]
+		oldValue = os2Table.fsSelection
+		newValue = oldValue & ~(fsSelectionItalic | fsSelectionBold | fsSelectionRegular)
+		if isItalic:
+			newValue |= fsSelectionItalic
+		if isBold:
+			newValue |= fsSelectionBold
+		if isRegular:
+			newValue |= fsSelectionRegular
+		if newValue != oldValue:
+			os2Table.fsSelection = newValue
+			changes.append("OS/2 fsSelection: %s → %s" % (format(oldValue, "#018b"), format(newValue, "#018b")))
+
 	if "head" in font:
-		macStyle = font["head"].macStyle
-		expectations += [
-			("head macStyle italic", bool(macStyle & macStyleItalic), isItalic),
-			("head macStyle bold", bool(macStyle & macStyleBold), isBold),
-		]
-	for bitName, isSet, shouldBeSet in expectations:
-		if isSet != shouldBeSet:
-			warnings.append("%s bit is %s, but ‘%s’ says it should be %s." % (
-				bitName, "on" if isSet else "off", styleName, "on" if shouldBeSet else "off"
-			))
-	return warnings
+		headTable = font["head"]
+		oldValue = headTable.macStyle
+		newValue = oldValue & ~(macStyleBold | macStyleItalic)
+		if isBold:
+			newValue |= macStyleBold
+		if isItalic:
+			newValue |= macStyleItalic
+		if newValue != oldValue:
+			headTable.macStyle = newValue
+			changes.append("head macStyle: %s → %s" % (format(oldValue, "#018b"), format(newValue, "#018b")))
+
+	return changes
 
 
 def fixRIBBINames(font):
 	"""
 	Rewrites name IDs 1 and 2 of every platform/language, from name IDs 16 and 17 if the platform has them,
 	otherwise from the full name (ID 4).
-	Returns (changes, warnings). changes is a list of (nameID, oldString, newString) tuples,
-	warnings a list of strings. Nothing is saved.
+	Then sets the RIBBI style bits in OS/2 and head to match the new name ID 2 of the first platform
+	handled (Windows English first). Returns (changes, warnings), both lists of report lines.
+	Nothing is saved.
 	"""
 	changes = []
 	warnings = []
-	checkedStyleBits = False
+	styleBitsFixed = False
 
 	nameTable = font["name"]
 	platforms = namesByPlatform(nameTable)
@@ -160,18 +173,18 @@ def fixRIBBINames(font):
 			oldString = names.get(nameID)
 			if oldString != newString:
 				nameTable.setName(newString, nameID, *platformKey)
-				changes.append((nameID, oldString, newString))
+				changes.append("name ID %i: ‘%s’ → ‘%s’" % (nameID, oldString if oldString is not None else "", newString))
 
-		# style linking bits should agree with the new name ID 2; the bits exist only once per font
-		if not checkedStyleBits:
-			warnings.extend(styleBitWarnings(font, styleName, isBold, isItalic))
-			checkedStyleBits = True
+		# the style bits exist only once per font, so they follow the first platform handled
+		if not styleBitsFixed:
+			changes.extend(fixStyleBits(font, isBold, isItalic))
+			styleBitsFixed = True
 
 	return changes, warnings
 
 
 def postProcessFont(fontPath):
-	"""Opens an exported font, fixes name IDs 1 and 2, saves it if anything changed, and reports in the Macro Window."""
+	"""Opens an exported font, fixes name IDs 1 and 2 and the style bits, saves it if anything changed, and reports in the Macro Window."""
 	fileName = os.path.basename(fontPath)
 	font = ttLib.TTFont(fontPath)
 	if "name" not in font:
@@ -182,10 +195,10 @@ def postProcessFont(fontPath):
 	if changes:
 		font.save(fontPath, reorderTables=False)
 		print("✅ Better Static Export: fixed %s" % fileName)
-		for nameID, oldString, newString in changes:
-			print("\t↔️ name ID %i: ‘%s’ → ‘%s’" % (nameID, oldString if oldString is not None else "", newString))
+		for change in changes:
+			print("\t↔️ %s" % change)
 	else:
-		print("☑️ Better Static Export: name IDs 1 and 2 of %s are fine" % fileName)
+		print("☑️ Better Static Export: name IDs 1, 2 and style bits of %s are fine" % fileName)
 	for warning in warnings:
 		print("\t⚠️ %s" % warning)
 	font.close()
